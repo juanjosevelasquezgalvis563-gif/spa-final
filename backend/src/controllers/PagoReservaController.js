@@ -41,7 +41,7 @@ function mismaHora(horaA, horaB) {
     return String(horaA || "").slice(0, 5) === String(horaB || "").slice(0, 5);
 }
 
-async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, excluirCitaId, excluirReservaId }) {
+async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, excluirCitaId }) {
     const fechaInicio = `${fecha} 00:00:00`;
     const fechaFin = new Date(`${fecha}T00:00:00.000Z`);
     fechaFin.setUTCDate(fechaFin.getUTCDate() + 1);
@@ -62,20 +62,7 @@ async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, ex
     const cita = citas.find((item) => mismaHora(hora, item.hora));
     if (cita) return { cita };
 
-    const reservas = await PagoReserva.findAll({
-        where: {
-            empleado_id: empleadoId,
-            fecha_reserva: fecha,
-            estado: "pendiente",
-            expira_en: { [Op.gt]: new Date() },
-            ...(excluirReservaId ? { id: { [Op.ne]: excluirReservaId } } : {})
-        },
-        attributes: ["id", "hora_reserva"],
-        transaction,
-        lock: transaction.LOCK.UPDATE
-    });
-    const reserva = reservas.find((item) => mismaHora(hora, item.hora_reserva));
-    return reserva ? { reserva } : null;
+    return null;
 }
 
 function pagosSimulados() {
@@ -311,9 +298,6 @@ export async function crearPagoReserva(req, res) {
                 if (conflicto?.cita) {
                     return { error: "El empleado ya tiene una cita en ese horario. Elige otra hora.", status: 409 };
                 }
-                if (conflicto?.reserva) {
-                    return { error: "Este horario se cruza con una reserva que está completando el pago. Elige otra hora.", status: 409 };
-                }
 
                 const cita = await Cita.create({
                     fecha,
@@ -406,9 +390,6 @@ export async function crearPagoReserva(req, res) {
             }
             if (conflicto?.cita) {
                 return { error: "El empleado ya tiene una cita en ese horario. Elige otra hora.", status: 409 };
-            }
-            if (conflicto?.reserva) {
-                return { error: "Este horario se cruza con una reserva que está completando el pago. Elige otra hora.", status: 409 };
             }
 
             const pagoReserva = await PagoReserva.create({
@@ -701,8 +682,7 @@ export async function recibirEventoWompi(req, res) {
                 empleadoId: pagoReserva.empleado_id,
                 fecha: pagoReserva.fecha_reserva,
                 hora: pagoReserva.hora_reserva,
-                transaction,
-                excluirReservaId: pagoReserva.id
+                transaction
             });
 
             if (conflicto) {
