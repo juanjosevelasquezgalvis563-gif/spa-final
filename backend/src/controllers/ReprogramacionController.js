@@ -12,11 +12,6 @@ import { enviarAvisoReprogramacion, enviarPropuestaReprogramacion, enviarReprogr
 const estadosOcupados = ["pendiente", "confirmada", "en_curso"];
 const empleadoIdDe = (req) => Number(req.user?.empleadoActivoId || req.user?.id);
 
-function minutoDelDia(hora) {
-    const [h, m] = String(hora || "").split(":").map(Number);
-    return h * 60 + m;
-}
-
 async function tieneCruce({ empleadoId, fecha, hora, excluirCitaId, transaction }) {
     const citas = await Cita.findAll({
         where: {
@@ -25,16 +20,15 @@ async function tieneCruce({ empleadoId, fecha, hora, excluirCitaId, transaction 
             estado: { [Op.in]: estadosOcupados },
             ...(excluirCitaId ? { id: { [Op.ne]: excluirCitaId } } : {})
         },
-        attributes: ["id", "hora"],
+        attributes: ["id", "hora", "estado"],
         transaction,
         lock: transaction?.LOCK?.UPDATE
     });
-    const inicio = minutoDelDia(hora);
-    const fin = inicio + 60; // La duración no está almacenada en el catálogo; se reserva el bloque horario de una hora.
-    return citas.some((cita) => {
-        const otroInicio = minutoDelDia(cita.hora);
-        return inicio < otroInicio + 60 && otroInicio < fin;
-    });
+    if (citas.some((cita) => cita.estado === "en_curso")) return "en_curso";
+    const horaSolicitada = String(hora || "").slice(0, 5);
+    return citas.some((cita) => String(cita.hora || "").slice(0, 5) === horaSolicitada)
+        ? "ocupada"
+        : false;
 }
 
 export async function solicitarReprogramacion(req, res) {
@@ -43,7 +37,7 @@ export async function solicitarReprogramacion(req, res) {
         const citaId = Number(req.params.id);
         const { fecha, hora, empleado_id, servicio_id, mensaje = "" } = req.body || {};
         if (!horarioAtencionValido(hora)) {
-            return res.status(400).json({ message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Las citas duran una hora; la última debe iniciar a las 5:00 p. m." });
+            return res.status(400).json({ message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Selecciona una hora dentro de ese horario." });
         }
         if (!validarFechaHoraReserva(fecha, hora) || !empleado_id || !servicio_id) {
             return res.status(400).json({ message: "Indica una fecha y hora válidas dentro del horario del spa." });
@@ -70,9 +64,9 @@ export async function solicitarReprogramacion(req, res) {
             const reservaPagada = await PagoReserva.findOne({ where: { cita_id: cita.id, estado: "aprobado" }, transaction, lock: transaction.LOCK.UPDATE });
             if (reservaPagada && Number(cita.servicio_id) !== Number(servicio.id)) return { error: "Una cita con reserva pagada debe conservar el mismo servicio.", status: 400 };
             const horaNormalizada = normalizarHoraReserva(hora);
-            if (await tieneCruce({ empleadoId: empleado.id, fecha, hora: horaNormalizada, excluirCitaId: cita.id, transaction })) {
-                return { error: "Ese horario se cruza con otra cita del empleado. Elige otra hora.", status: 409 };
-            }
+            const conflicto = await tieneCruce({ empleadoId: empleado.id, fecha, hora: horaNormalizada, excluirCitaId: cita.id, transaction });
+            if (conflicto === "en_curso") return { error: "El empleado tiene una cita en curso en este momento. Agenda a otra hora.", status: 409 };
+            if (conflicto) return { error: "Ese horario ya tiene otra cita del empleado. Elige otra hora.", status: 409 };
             const solicitud = await Reprogramacion.create({
                 cita_id: cita.id, cliente_id: clienteId, empleado_id: empleado.id,
                 fecha_solicitada: fecha, hora_solicitada: horaNormalizada,
@@ -121,7 +115,9 @@ export async function aceptarReprogramacion(req, res) {
             if (reservaPagada && Number(cita.servicio_id) !== Number(solicitud.servicio_id)) return { error: "La cita tiene una reserva pagada y no puede cambiar de servicio.", status: 409 };
             const empleado = await Usuario.findByPk(solicitud.empleado_id, { transaction, lock: transaction.LOCK.UPDATE });
             if (!esPerfilEmpleado(empleado)) return { error: "No encontramos el empleado asignado a la solicitud.", status: 404 };
-            if (await tieneCruce({ empleadoId: solicitud.empleado_id, fecha: solicitud.fecha_solicitada, hora: solicitud.hora_solicitada, excluirCitaId: cita.id, transaction })) return { error: "El horario ya fue ocupado. Propón otra hora al cliente.", status: 409 };
+            const conflicto = await tieneCruce({ empleadoId: solicitud.empleado_id, fecha: solicitud.fecha_solicitada, hora: solicitud.hora_solicitada, excluirCitaId: cita.id, transaction });
+            if (conflicto === "en_curso") return { error: "El empleado tiene una cita en curso en este momento. Propone otra hora al cliente.", status: 409 };
+            if (conflicto) return { error: "El horario ya fue ocupado. Propone otra hora al cliente.", status: 409 };
             cita.fecha = solicitud.fecha_solicitada;
             cita.hora = solicitud.hora_solicitada;
             cita.empleado_id = solicitud.empleado_id;
@@ -208,7 +204,9 @@ export async function aceptarPropuestaCliente(req, res) {
             if (reservaPagada && Number(cita.servicio_id) !== Number(solicitud.servicio_id)) return { error: "La cita tiene una reserva pagada y no puede cambiar de servicio.", status: 409 };
             const empleado = await Usuario.findByPk(solicitud.empleado_id, { transaction, lock: transaction.LOCK.UPDATE });
             if (!esPerfilEmpleado(empleado)) return { error: "No encontramos el empleado asignado a la solicitud.", status: 404 };
-            if (await tieneCruce({ empleadoId: solicitud.empleado_id, fecha: solicitud.fecha_propuesta, hora: solicitud.hora_propuesta, excluirCitaId: cita.id, transaction })) return { error: "La hora propuesta ya fue ocupada. Pide otra opción al empleado.", status: 409 };
+            const conflicto = await tieneCruce({ empleadoId: solicitud.empleado_id, fecha: solicitud.fecha_propuesta, hora: solicitud.hora_propuesta, excluirCitaId: cita.id, transaction });
+            if (conflicto === "en_curso") return { error: "El empleado tiene una cita en curso en este momento. Pide otra opcion.", status: 409 };
+            if (conflicto) return { error: "La hora propuesta ya fue ocupada. Pide otra opcion al empleado.", status: 409 };
             cita.fecha = solicitud.fecha_propuesta;
             cita.hora = solicitud.hora_propuesta;
             cita.empleado_id = solicitud.empleado_id;
