@@ -14,7 +14,6 @@ import { NIVELES_DESCUENTO, calcularSaldo } from "./FidelizacionController.js";
 
 
 const DURACION_RESERVA_MINUTOS = 30;
-const DURACION_BLOQUE_CITA_MINUTOS = 60;
 const MONEDA = "COP";
 const ESTADOS_OCUPAN_HORARIO = ["pendiente", "confirmada", "en_curso"];
 const ESTADOS_TERMINALES = [
@@ -27,22 +26,6 @@ const ESTADOS_TERMINALES = [
 ];
 const NIVELES_DE_MAYOR_A_MENOR = [15, 10, 5];
 
-function minutosDelDia(hora) {
-    const [horas, minutos] = String(hora || "").split(":").map(Number);
-    return horas * 60 + minutos;
-}
-
-function minutosActualesBogota() {
-    const partes = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "America/Bogota",
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23"
-    }).formatToParts(new Date());
-    const valores = Object.fromEntries(partes.map(({ type, value }) => [type, value]));
-    return Number(valores.hour) * 60 + Number(valores.minute);
-}
-
 function fechaActualBogota() {
     const partes = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Bogota",
@@ -54,22 +37,8 @@ function fechaActualBogota() {
     return `${valores.year}-${valores.month}-${valores.day}`;
 }
 
-function hayCruceDeBloques(horaSolicitada, horaOcupada, citaEnCurso, fecha) {
-    const inicioSolicitado = minutosDelDia(horaSolicitada);
-    const finSolicitado = inicioSolicitado + DURACION_BLOQUE_CITA_MINUTOS;
-    let inicioOcupado = minutosDelDia(horaOcupada);
-    let finOcupado = inicioOcupado + DURACION_BLOQUE_CITA_MINUTOS;
-
-    // Si el empleado sigue atendiendo una cita de hoy, su bloque permanece ocupado
-    // hasta al menos una hora desde el momento actual.
-    const hoyBogota = fechaActualBogota();
-    if (citaEnCurso && fecha === hoyBogota) {
-        const ahora = minutosActualesBogota();
-        inicioOcupado = Math.min(inicioOcupado, ahora);
-        finOcupado = Math.max(finOcupado, ahora + DURACION_BLOQUE_CITA_MINUTOS);
-    }
-
-    return inicioSolicitado < finOcupado && inicioOcupado < finSolicitado;
+function mismaHora(horaA, horaB) {
+    return String(horaA || "").slice(0, 5) === String(horaB || "").slice(0, 5);
 }
 
 async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, excluirCitaId, excluirReservaId }) {
@@ -87,13 +56,10 @@ async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, ex
         transaction,
         lock: transaction.LOCK.UPDATE
     });
-    const citasEnCurso = citas.filter((cita) => cita.estado === "en_curso");
-    const citaEnCurso = citasEnCurso.find((cita) =>
-        hayCruceDeBloques(hora, cita.hora, true, fecha)
-    );
+    const citaEnCurso = citas.find((cita) => cita.estado === "en_curso");
     if (citaEnCurso) return { citaEnCurso };
 
-    const cita = citas.find((item) => hayCruceDeBloques(hora, item.hora, false, fecha));
+    const cita = citas.find((item) => mismaHora(hora, item.hora));
     if (cita) return { cita };
 
     const reservas = await PagoReserva.findAll({
@@ -108,9 +74,7 @@ async function buscarConflictoHorario({ empleadoId, fecha, hora, transaction, ex
         transaction,
         lock: transaction.LOCK.UPDATE
     });
-    const reserva = reservas.find((item) =>
-        hayCruceDeBloques(hora, item.hora_reserva, false, fecha)
-    );
+    const reserva = reservas.find((item) => mismaHora(hora, item.hora_reserva));
     return reserva ? { reserva } : null;
 }
 
@@ -300,7 +264,7 @@ export async function crearPagoReserva(req, res) {
 
     if (!horarioAtencionValido(horaSolicitada)) {
         return res.status(400).json({
-            message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Las citas duran una hora; la última debe iniciar a las 5:00 p. m."
+            message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Selecciona una hora dentro de ese horario."
         });
     }
 
