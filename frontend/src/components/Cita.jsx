@@ -181,8 +181,8 @@ export function Cita() {
     if (hora) {
       const horaPartes = /^(?:[01]\d|2[0-3]):[0-5]\d$/.exec(hora);
       const minutosHora = horaPartes ? Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5)) : -1;
-      if (minutosHora < 8 * 60 || minutosHora > 17 * 60) {
-        SetMessage("El spa atiende de 8:00 a. m. a 6:00 p. m. Las citas duran una hora; la última debe iniciar a las 5:00 p. m.");
+      if (minutosHora < 8 * 60 || minutosHora >= 18 * 60) {
+      SetMessage("El spa atiende de 8:00 a. m. a 6:00 p. m. Selecciona una hora dentro de ese horario.");
         return;
       }
     }
