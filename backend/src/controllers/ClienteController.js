@@ -144,7 +144,7 @@ export async function actualizarCita(req, res) {
 
         if (!horarioAtencionValido(hora)) {
             return res.status(400).json({
-                message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Las citas duran una hora; la última debe iniciar a las 5:00 p. m."
+                message: "El spa atiende de 8:00 a. m. a 6:00 p. m. Selecciona una hora dentro de ese horario."
             });
         }
 
@@ -199,13 +199,26 @@ export async function actualizarCita(req, res) {
             }
 
             const horaNormalizada = normalizarHoraReserva(hora);
+            const citaEnCurso = await Cita.findOne({
+                where: {
+                    id: { [Op.ne]: cita.id },
+                    fecha,
+                    empleado_id,
+                    estado: 'en_curso'
+                },
+                transaction,
+                lock: transaction.LOCK.UPDATE
+            });
+            if (citaEnCurso) {
+                return { error: 'El empleado tiene una cita en curso en este momento. Agenda a otra hora.', status: 409 };
+            }
             const citaEnEseHorario = await Cita.findOne({
                 where: {
                     id: { [Op.ne]: cita.id },
                     fecha,
                     hora: horaNormalizada,
                     empleado_id,
-                    estado: { [Op.in]: ['pendiente', 'confirmada', 'en_curso'] }
+                    estado: { [Op.in]: ['pendiente', 'confirmada'] }
                 },
                 transaction,
                 lock: transaction.LOCK.UPDATE
