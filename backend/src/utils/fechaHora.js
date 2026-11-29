@@ -17,7 +17,7 @@ export function horarioAtencionValido(hora) {
         + Number(coincidencia[2]) * 60
         + Number(coincidencia[3] || 0);
    
-    return segundosDelDia >= 8 * 3600 && segundosDelDia <= 17 * 3600;
+    return segundosDelDia >= 8 * 3600 && segundosDelDia < 18 * 3600;
 }
 
 export function validarFechaHoraReserva(fecha, hora, ahora = new Date()) {
