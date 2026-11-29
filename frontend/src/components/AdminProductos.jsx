@@ -20,6 +20,7 @@ function formatearPrecio(precio) {
 export default function AdminProductos() {
   const [productos, setProductos] = useState([]);
   const [imagen, setImagen] = useState(null);
+  const [stockNuevo, setStockNuevo] = useState("");
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [productoEliminando, setProductoEliminando] = useState(null);
@@ -121,14 +122,18 @@ export default function AdminProductos() {
 
     try {
       const formulario = event.currentTarget;
-      const formData = new FormData(formulario);
-      const stock = formulario.elements.namedItem("stock")?.value;
+      const stock = stockNuevo;
       if (stock == null || stock.trim() === "" || !Number.isInteger(Number(stock)) || Number(stock) < 0) {
         setMensaje("Ingresa un stock entero igual o mayor a cero.");
         setEsError(true);
         return;
       }
-      formData.set("stock", String(Number(stock)));
+
+      const formData = new FormData();
+      formData.append("nombre", formulario.elements.namedItem("nombre")?.value?.trim() || "");
+      formData.append("precio", formulario.elements.namedItem("precio")?.value || "");
+      formData.append("stock", String(Number(stock)));
+      formData.append("image", imagen);
       const response = await fetch(`${API_ROOT}/inser/administrador/productos`, {
         method: "POST",
         credentials: "include",
@@ -139,10 +144,14 @@ export default function AdminProductos() {
       if (!response.ok) {
         throw new Error(data.message || "No se pudo agregar el producto.");
       }
+      if (!data.producto || Number(data.producto.stock) !== Number(stock)) {
+        throw new Error("El producto no se guardó con el stock indicado. Verifica el inventario e inténtalo de nuevo.");
+      }
 
       setProductos((actuales) => [data.producto, ...actuales]);
       formularioRef.current?.reset();
       setImagen(null);
+      setStockNuevo("");
       setMensaje(data.message || "Producto agregado correctamente.");
       setEsError(false);
     } catch (error) {
@@ -214,7 +223,15 @@ export default function AdminProductos() {
               </label>
               <label>
                 <span>Unidades disponibles</span>
-                <input name="stock" type="number" min="0" step="1" required />
+                <input
+                  name="stock"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={stockNuevo}
+                  onChange={(event) => setStockNuevo(event.target.value)}
+                  required
+                />
               </label>
             </div>
 
