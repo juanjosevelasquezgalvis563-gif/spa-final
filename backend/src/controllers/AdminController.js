@@ -657,10 +657,16 @@ export async function registrarPago(req, res) {
             }
             const onlineTotal = resumen.monto_online;
             const localTotal = dinero(resumen.monto_local + montoLocal);
-            const pagoPrincipal = pagos.find((movimiento) =>
-                Number(movimiento.cita_id) === Number(cita.id) &&
+            const pagosDeCita = await Pago.findAll({
+                where: { cita_id: cita.id },
+                transaction,
+                lock: transaction.LOCK.UPDATE,
+                order: [['id', 'ASC']]
+            });
+            const pagoPrincipal = pagosDeCita.find((movimiento) =>
+                movimiento.estado_pago === 'pagada' &&
                 (dinero(movimiento.monto_online) > 0 || ['online', 'mixto'].includes(movimiento.medio_pago))
-            ) || pagos.find((movimiento) => Number(movimiento.cita_id) === Number(cita.id));
+            ) || pagosDeCita.find((movimiento) => movimiento.estado_pago === 'pagada') || pagosDeCita[0];
             const medioPago = onlineTotal > 0
                 ? (localTotal > 0 ? 'mixto' : 'online')
                 : 'local';
@@ -683,10 +689,25 @@ export async function registrarPago(req, res) {
                 });
                 if (pagoPersistido) {
                     await pagoPersistido.update(datosPago, { transaction });
+                    await pagoPersistido.reload({ transaction });
+                    if (Number(pagoPersistido.cita_id) !== Number(cita.id)
+                        || dinero(pagoPersistido.monto_local) !== localTotal
+                        || dinero(pagoPersistido.monto_online) !== onlineTotal
+                        || pagoPersistido.estado_pago !== 'pagada') {
+                        throw new Error('El pago no quedó guardado con los valores esperados.');
+                    }
                     return pagoPersistido;
                 }
             }
-            return Pago.create(datosPago, { transaction });
+            const pagoCreado = await Pago.create(datosPago, { transaction });
+            await pagoCreado.reload({ transaction });
+            if (Number(pagoCreado.cita_id) !== Number(cita.id)
+                || dinero(pagoCreado.monto_local) !== localTotal
+                || dinero(pagoCreado.monto_online) !== onlineTotal
+                || pagoCreado.estado_pago !== 'pagada') {
+                throw new Error('El pago no quedó guardado con los valores esperados.');
+            }
+            return pagoCreado;
         });
         return res.status(201).json({ message: 'Pago local registrado correctamente.', pago });
     } catch (error) {
