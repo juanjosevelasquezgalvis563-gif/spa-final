@@ -38,6 +38,7 @@ import { ultimasCitas } from "../controllers/ClienteController.js";
 import { middlewareCliente } from "../middlewares/middlewareCliente.js";
 import { crearResena } from "../controllers/ReseñaController.js";
 import { obtenerResenas } from "../controllers/ReseñaController.js";
+import { obtenerResenasPublicas } from "../controllers/ReseñaController.js";
 import { obtenerFidelizacion,canjearDescuento } from "../controllers/FidelizacionController.js";
 import { obtenerCitasParaResena } from "../controllers/ClienteController.js";
 import { citasParaDescuento } from "../controllers/ClienteController.js";
@@ -201,6 +202,7 @@ router.get('/cliente/citaRealizar',middlewareCliente,CitaRealizar);
 router.get('/cliente/ultimasCitas',middlewareCliente,ultimasCitas);
 router.post("/cliente/resenas", middlewareCliente, crearResena);
 router.get("/cliente/resenas",middlewareCliente, obtenerResenas);
+router.get("/cliente/resenas/publicas", middlewareCliente, obtenerResenasPublicas);
 router.get("/cliente/fidelizacion", middlewareCliente, obtenerFidelizacion);
 router.get("/cliente/citasParaResena",middlewareCliente,obtenerCitasParaResena);
 
