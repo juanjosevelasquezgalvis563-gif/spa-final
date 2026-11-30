@@ -5978,6 +5978,178 @@ button:hover {
     color: #f4f4f5;
 }
 
+.mis-citas-organizadas .mis-citas-header {
+    align-items: flex-end;
+    gap: 20px;
+}
+
+.mis-citas-eyebrow {
+    display: block;
+    margin-bottom: 8px;
+    color: #b7a77a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+}
+
+.mis-citas-organizadas .mis-citas-header p {
+    margin: 8px 0 0;
+    color: #b6b6bd;
+}
+
+.mis-citas-agendar,
+.mis-cita-reprogramar,
+.mis-cita-cancelar {
+    min-height: 40px;
+    padding: 10px 16px;
+    border: 1px solid #c9c9cd;
+    border-radius: 999px;
+    background: #f5f5f5;
+    color: #161619;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .18s ease, background .18s ease, color .18s ease;
+}
+
+.mis-citas-agendar:hover,
+.mis-cita-reprogramar:hover {
+    transform: translateY(-1px);
+    background: #fff;
+}
+
+.mis-citas-grupos {
+    display: grid;
+    gap: 24px;
+}
+
+.mis-citas-grupo {
+    padding: 22px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 18px;
+    background: rgba(255,255,255,.025);
+}
+
+.mis-citas-grupo-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,.09);
+}
+
+.mis-citas-grupo-header h2 {
+    margin: 0;
+    color: #f7f7f8;
+    font-size: 18px;
+}
+
+.mis-citas-grupo-header p {
+    margin: 5px 0 0;
+    color: #a9a9b0;
+    font-size: 12px;
+}
+
+.mis-citas-grupo-contador {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border: 1px solid rgba(255,255,255,.16);
+    border-radius: 50%;
+    color: #f4f4f5;
+    font-weight: 700;
+}
+
+.mis-citas-lista {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    gap: 14px;
+    padding-top: 16px;
+}
+
+.mis-cita-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 14px;
+    background: #171719;
+}
+
+.mis-cita-card-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.mis-cita-estado {
+    padding: 5px 10px;
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 999px;
+    color: #f1f1f2;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.mis-cita-estado.pendientes { border-color: #b99648; color: #e5c879; }
+.mis-cita-estado.confirmadas { border-color: #739b83; color: #9ed0ae; }
+.mis-cita-estado.finalizadas { border-color: #8e8e98; color: #d0d0d5; }
+.mis-cita-estado.canceladas { border-color: #ad7676; color: #e7a0a0; }
+
+.mis-cita-fecha {
+    color: #b7b7be;
+    font-size: 12px;
+    text-transform: capitalize;
+}
+
+.mis-cita-card h3 {
+    margin: 16px 0;
+    color: #fff;
+    font-size: 17px;
+}
+
+.mis-cita-detalles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 13px 0;
+    border-top: 1px solid rgba(255,255,255,.08);
+    border-bottom: 1px solid rgba(255,255,255,.08);
+}
+
+.mis-cita-detalles span { display: grid; gap: 5px; min-width: 0; }
+.mis-cita-detalles small { color: #9b9ba3; font-size: 11px; }
+.mis-cita-detalles strong { overflow-wrap: anywhere; color: #e9e9ec; font-size: 12px; }
+
+.mis-cita-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding-top: 14px;
+}
+
+.mis-cita-reprogramar,
+.mis-cita-cancelar { min-height: 36px; padding: 8px 13px; font-size: 12px; }
+.mis-cita-cancelar { border-color: #68686f; background: transparent; color: #eee; }
+.mis-cita-cancelar:hover:not(:disabled) { background: #343438; }
+.mis-cita-cancelar:disabled { cursor: wait; opacity: .65; }
+.mis-citas-vacio,
+.mis-citas-vacio-grupo { margin: 0; padding: 16px 0 0; color: #aaaab2; font-size: 13px; }
+.mis-citas-vacio { text-align: center; padding: 34px 12px; }
+
+@media (max-width: 640px) {
+    .mis-citas-organizadas .mis-citas-header { align-items: stretch; flex-direction: column; }
+    .mis-citas-agendar { width: 100%; }
+    .mis-citas-grupo { padding: 16px; }
+    .mis-cita-card-top { align-items: flex-start; flex-direction: column; }
+    .mis-cita-detalles { grid-template-columns: 1fr; }
+}
+
 
 /* =========================================================
    PANEL ADMINISTRADOR
