@@ -68,6 +68,7 @@ export async function crearResena(req, res) {
 
             await MovimientoPuntos.create({
                 usuario_id: usuarioId,
+                cita_id: cita.id,
                 resena_id: resena.id,
                 tipo: "acumulacion",
                 puntos: 5,
@@ -93,6 +94,29 @@ export async function crearResena(req, res) {
         return res.status(500).json({
             message: "Error al registrar la reseña"
         });
+    }
+}
+
+export async function obtenerResenasPublicas(req, res) {
+    try {
+        const resenas = await Resena.findAll({
+            where: { estado: "visible" },
+            attributes: ["id", "cita_id", "calificacion", "comentario", "fecha_creacion"],
+            include: [{
+                model: Cita,
+                as: "cita",
+                attributes: ["id", "servicio_id", "empleado_id"],
+                include: [
+                    { model: Usuario, as: "empleado", attributes: ["nombre"] },
+                    { model: Servicio, attributes: ["nombre"] }
+                ]
+            }],
+            order: [["fecha_creacion", "DESC"]]
+        });
+        return res.status(200).json({ total: resenas.length, resenas });
+    } catch (error) {
+        console.error("Error al obtener las reseñas públicas:", error);
+        return res.status(500).json({ message: "No se pudieron cargar las reseñas." });
     }
 }
 
