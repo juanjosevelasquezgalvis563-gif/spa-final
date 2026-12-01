@@ -297,7 +297,7 @@ async function prepararCitasParaResena() {
     try {
       const response = await fetch(
         `${API_ROOT}/inser/cliente/citasParaResena`,
-        { credentials: "include" }
+        { credentials: "include", cache: "no-store" }
       );
 
       const data = await response.json();
@@ -308,26 +308,12 @@ async function prepararCitasParaResena() {
       }
 
       const citas = Array.isArray(data) ? data : data.citas || [];
-
-      const responseResenas = await fetch(
-        `${API_ROOT}/inser/cliente/resenas`,
-        { credentials: "include" }
-      );
-
-      const dataResenas = await responseResenas.json();
-
-      if (!responseResenas.ok) {
-        SetMessage(dataResenas.message);
-        return;
+      setCitasParaResena(citas);
+      if (citaSeleccionada && !citas.some((cita) => Number(cita.id) === Number(citaSeleccionada))) {
+        setCitaSeleccionada("");
+        setCalificacion(0);
+        setComentario("");
       }
-
-      const resenasRegistradas = dataResenas.resenas || [];
-
-      const citasSinResena = citas.filter(
-        (cita) => !resenasRegistradas.some((resena) => Number(resena.cita_id) === Number(cita.id))
-      );
-
-      setCitasParaResena(citasSinResena);
     } catch (error) {
       console.error(error);
       SetMessage("Error al consultar las citas para calificar");
@@ -378,6 +364,14 @@ async function prepararCitasParaResena() {
         await prepararCitasParaResena();
         await obtenerFidelizacion();
         await obtenerResenasPublicas();
+      } else if (response.status === 409) {
+        const citaRechazadaId = Number(citaSeleccionada);
+        setCitasParaResena((citas) => citas.filter((cita) => Number(cita.id) !== citaRechazadaId));
+        setCitaSeleccionada("");
+        setCalificacion(0);
+        setComentario("");
+        await prepararCitasParaResena();
+        SetMessage(data.message || "Esta cita ya tiene reseña. Actualicé la lista de citas disponibles.");
       } else {
         SetMessage(data.message);
       }
