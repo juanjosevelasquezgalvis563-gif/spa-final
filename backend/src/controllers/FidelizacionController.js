@@ -9,6 +9,20 @@ import Resena from "../models/reseña.js";
 import { Op } from "sequelize";
 
 const DESCRIPCION_PUNTOS_RESENA = "5 puntos por publicar una reseña válida";
+const MARCA_PUNTOS_RESENA = "5 puntos por reseña";
+
+function movimientoAcreditaResena(descripcion) {
+    const texto = String(descripcion || "").toLocaleLowerCase("es");
+    return texto.includes(DESCRIPCION_PUNTOS_RESENA.toLocaleLowerCase("es"))
+        || texto.includes(MARCA_PUNTOS_RESENA.toLocaleLowerCase("es"));
+}
+
+function descripcionConPuntosResena(descripcion) {
+    const texto = String(descripcion || "Puntos acumulados");
+    if (movimientoAcreditaResena(texto)) return texto.slice(0, 255);
+    const sufijo = ` | ${MARCA_PUNTOS_RESENA}`;
+    return `${texto.slice(0, 255 - sufijo.length)}${sufijo}`;
+}
 
 
 
@@ -66,45 +80,69 @@ export async function asegurarPuntosPorResenas(usuarioId) {
                     { cita_id: { [Op.in]: citaIds } },
                     { cita_id: null }
                 ],
-                tipo: "acumulacion",
-                descripcion: DESCRIPCION_PUNTOS_RESENA
+                tipo: "acumulacion"
             },
-            attributes: ["id", "cita_id", "puntos"],
+            attributes: ["id", "cita_id", "puntos", "descripcion"],
             transaction,
             lock: transaction.LOCK.UPDATE
         });
         const movimientosPorCita = new Map();
         for (const movimiento of movimientos) {
             const citaId = Number(movimiento.cita_id);
-            if (citaId > 0 && !movimientosPorCita.has(citaId)) {
-                movimientosPorCita.set(citaId, movimiento);
+            if (citaId > 0) {
+                const filas = movimientosPorCita.get(citaId) || [];
+                filas.push(movimiento);
+                movimientosPorCita.set(citaId, filas);
             }
         }
-        const citasConPuntos = new Set(movimientosPorCita.keys());
         const movimientosSinCita = movimientos.filter((movimiento) =>
-            !movimiento.cita_id && Number(movimiento.puntos) === 5
+            !movimiento.cita_id
+            && Number(movimiento.puntos) === 5
+            && movimientoAcreditaResena(movimiento.descripcion)
         );
+        const citasConPuntos = new Set();
         for (const resena of resenas) {
             const citaId = Number(resena.cita_id);
             if (!citaId || !citasElegibles.has(citaId)) continue;
-            const movimientoExistente = movimientosPorCita.get(citaId);
-            if (movimientoExistente) {
-                if (Number(movimientoExistente.puntos) !== 5) {
-                    await movimientoExistente.update({ puntos: 5 }, {
-                        transaction,
-                        fields: ["puntos"]
-                    });
-                }
+            const movimientosCita = movimientosPorCita.get(citaId) || [];
+            if (movimientosCita.some((movimiento) => movimientoAcreditaResena(movimiento.descripcion))) {
+                citasConPuntos.add(citaId);
                 continue;
             }
             const movimientoAnterior = movimientosSinCita.shift();
-            if (movimientoAnterior) {
-                await movimientoAnterior.update({ cita_id: citaId }, {
+            const movimientoBase = movimientosCita[0];
+
+            if (movimientoAnterior && movimientoBase) {
+                await movimientoBase.update({
+                    puntos: Number(movimientoBase.puntos) + 5,
+                    descripcion: descripcionConPuntosResena(movimientoBase.descripcion)
+                }, { transaction, fields: ["puntos", "descripcion"] });
+                await movimientoAnterior.destroy({ transaction });
+                movimientoBase.puntos = Number(movimientoBase.puntos) + 5;
+                movimientoBase.descripcion = descripcionConPuntosResena(movimientoBase.descripcion);
+                movimientosCita[0] = movimientoBase;
+                citasConPuntos.add(citaId);
+            } else if (movimientoAnterior) {
+                await movimientoAnterior.update({
+                    cita_id: citaId,
+                    descripcion: descripcionConPuntosResena(movimientoAnterior.descripcion)
+                }, {
                     transaction,
-                    fields: ["cita_id"]
+                    fields: ["cita_id", "descripcion"]
                 });
+                movimientosPorCita.set(citaId, [movimientoAnterior]);
+                citasConPuntos.add(citaId);
+            } else if (movimientoBase) {
+                const puntosActualizados = Number(movimientoBase.puntos) + 5;
+                const descripcionActualizada = descripcionConPuntosResena(movimientoBase.descripcion);
+                await movimientoBase.update({
+                    puntos: puntosActualizados,
+                    descripcion: descripcionActualizada
+                }, { transaction, fields: ["puntos", "descripcion"] });
+                movimientosCita[0] = movimientoBase;
+                citasConPuntos.add(citaId);
             } else {
-                await MovimientoPuntos.create({
+                const movimientoNuevo = await MovimientoPuntos.create({
                     usuario_id: usuarioId,
                     cita_id: citaId,
                     tipo: "acumulacion",
@@ -115,9 +153,9 @@ export async function asegurarPuntosPorResenas(usuarioId) {
                     transaction,
                     fields: ["usuario_id", "cita_id", "tipo", "puntos", "descripcion", "fecha_creacion"]
                 });
+                movimientosPorCita.set(citaId, [movimientoNuevo]);
+                citasConPuntos.add(citaId);
             }
-            citasConPuntos.add(citaId);
-            movimientosPorCita.set(citaId, movimientoAnterior || { cita_id: citaId, puntos: 5 });
         }
 
         return [...citasConPuntos];
@@ -153,13 +191,11 @@ export async function calcularSaldo(usuarioId, transaction = null) {
 
 export async function obtenerFidelizacion(req, res) {
     try {
+        res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
         const usuarioId = req.user.id;
 
-        try {
-            await asegurarPuntosPorResenas(usuarioId);
-        } catch (errorPuntosResenas) {
-            console.error("No se pudieron sincronizar los puntos de reseñas:", errorPuntosResenas);
-        }
+        // Si no se puede sincronizar, el bloque exterior devuelve error en vez de un saldo anterior.
+        await asegurarPuntosPorResenas(usuarioId);
 
         const { saldo, movimientos } = await calcularSaldo(usuarioId);
 
