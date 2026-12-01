@@ -2,6 +2,7 @@
 
 Este documento describe cómo está organizado el proyecto y qué recorrido sigue la información desde la página web hasta la base de datos.
 
+
 ## 1. Arquitectura
 
 El repositorio tiene dos aplicaciones:
