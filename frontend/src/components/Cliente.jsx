@@ -99,9 +99,9 @@ export function Cliente() {
   const [citaSeleccionada, setCitaSeleccionada] = useState("");
   const [calificacion, setCalificacion] = useState(0);
   const [comentario, setComentario] = useState("");
-  const [resenasPublicas, setResenasPublicas] = useState([]);
+  const [resenasCliente, setResenasCliente] = useState([]);
   const [mostrarTodasResenas, setMostrarTodasResenas] = useState(false);
-  const [cargandoResenasPublicas, setCargandoResenasPublicas] = useState(true);
+  const [cargandoResenasCliente, setCargandoResenasCliente] = useState(true);
   const [publicandoResena, setPublicandoResena] = useState(false);
 
   const navigate = useNavigate();
@@ -277,20 +277,21 @@ export function Cliente() {
     }
   }
 
-  async function obtenerResenasPublicas() {
-    setCargandoResenasPublicas(true);
+  async function obtenerResenasCliente() {
+    setCargandoResenasCliente(true);
     try {
-      const response = await fetch(`${API_ROOT}/inser/cliente/resenas/publicas`, {
+      const response = await fetch(`${API_ROOT}/inser/cliente/resenas`, {
         credentials: "include",
+        cache: "no-store",
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || "No se pudieron cargar las reseñas.");
-      setResenasPublicas(Array.isArray(data.resenas) ? data.resenas : []);
+      setResenasCliente(Array.isArray(data.resenas) ? data.resenas : []);
     } catch (error) {
       console.error(error);
-      SetMessage("No se pudieron cargar las reseñas del spa.");
+      SetMessage("No se pudieron cargar tus reseñas.");
     } finally {
-      setCargandoResenasPublicas(false);
+      setCargandoResenasCliente(false);
     }
   }
 async function prepararCitasParaResena() {
@@ -365,7 +366,7 @@ async function prepararCitasParaResena() {
 
         await prepararCitasParaResena();
         await obtenerFidelizacion();
-        await obtenerResenasPublicas();
+        await obtenerResenasCliente();
       } else if (response.status === 409) {
         const citaRechazadaId = Number(citaSeleccionada);
         setCitasParaResena((citas) => citas.filter((cita) => Number(cita.id) !== citaRechazadaId));
@@ -394,7 +395,7 @@ async function prepararCitasParaResena() {
     citasRealizar();
     ultimasCitas();
     obtenerFidelizacion();
-    obtenerResenasPublicas();
+    obtenerResenasCliente();
     prepararCitasParaResena();
     const refrescarContadoresCitas = () => {
       if (document.visibilityState === "visible") {
@@ -1062,27 +1063,27 @@ async function prepararCitasParaResena() {
             )}
           </section>
 
-          <section className="pc-card" aria-labelledby="pc-resenas-clientes-title">
+          <section className="pc-card" aria-labelledby="pc-mis-resenas-title">
             <div className="pc-card-head">
               <div>
-                <span className="pc-eyebrow">Experiencias compartidas</span>
-                <h2 className="pc-card-title" id="pc-resenas-clientes-title">
-                  Reseñas de clientes
+                <span className="pc-eyebrow">Tu historial</span>
+                <h2 className="pc-card-title" id="pc-mis-resenas-title">
+                  Mis reseñas
                 </h2>
               </div>
-              <span className="pc-chip">{resenasPublicas.length} publicadas</span>
+              <span className="pc-chip">{resenasCliente.length} publicadas por ti</span>
             </div>
 
-            {cargandoResenasPublicas ? (
+            {cargandoResenasCliente ? (
               <p className="pc-empty" role="status">Cargando reseñas…</p>
-            ) : resenasPublicas.length === 0 ? (
+            ) : resenasCliente.length === 0 ? (
               <p className="pc-empty">
-                Todavía no hay reseñas publicadas. Sé de las primeras personas en compartir su experiencia.
+                Aun no has publicado una reseña. Cuando la publiques, aparecera aqui para ti y para el empleado asignado.
               </p>
             ) : (
               <>
                 <ul className="pc-review-list">
-                {resenasPublicas.slice(0, mostrarTodasResenas ? resenasPublicas.length : 3).map((resena) => (
+                {resenasCliente.slice(0, mostrarTodasResenas ? resenasCliente.length : 3).map((resena) => (
                   <li className="pc-review" key={resena.id}>
                     <div className="pc-review-top">
                       <span
@@ -1104,7 +1105,7 @@ async function prepararCitasParaResena() {
 
                     <div className="pc-review-by">
                       <Scissors aria-hidden="true" />
-                      <strong>Cliente</strong>
+                      <strong>Tu reseña</strong>
                       <span>·</span>
                       <strong>{resena.cita?.empleado?.nombre || "Profesional"}</strong>
                       <span>· {resena.cita?.Servicio?.nombre || "Servicio"}</span>
@@ -1112,14 +1113,14 @@ async function prepararCitasParaResena() {
                   </li>
                 ))}
                 </ul>
-                {resenasPublicas.length > 3 && (
+                {resenasCliente.length > 3 && (
                   <button
                     type="button"
                     className="pc-reviews-toggle"
                     aria-expanded={mostrarTodasResenas}
                     onClick={() => setMostrarTodasResenas((mostrar) => !mostrar)}
                   >
-                    {mostrarTodasResenas ? "Mostrar menos" : `Ver todas (${resenasPublicas.length})`}
+                    {mostrarTodasResenas ? "Mostrar menos" : `Ver todas (${resenasCliente.length})`}
                   </button>
                 )}
               </>
