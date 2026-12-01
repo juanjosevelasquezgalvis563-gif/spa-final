@@ -83,8 +83,29 @@ export async function crearResena(req, res) {
         console.error("Error al registrar reseña:", error);
 
         if (error.name === "SequelizeUniqueConstraintError") {
-            return res.status(409).json({
-                message: "Esta cita ya tiene una reseña. Selecciona otra cita finalizada."
+            const camposUnicos = Object.keys(error.fields || {});
+            const indice = String(
+                error.original?.constraint
+                || error.original?.index
+                || error.original?.sqlMessage
+                || ""
+            ).toLowerCase();
+            const duplicadoDeCita = camposUnicos.some((campo) => campo.toLowerCase() === "cita_id")
+                || indice.includes("cita_id")
+                || indice.includes("cita");
+
+            if (duplicadoDeCita) {
+                return res.status(409).json({
+                    message: "Esta cita ya tiene una reseña. Selecciona otra cita finalizada."
+                });
+            }
+
+            console.error("La tabla resenas rechazó el registro por un índice único distinto a cita_id:", {
+                camposUnicos,
+                indice
+            });
+            return res.status(500).json({
+                message: "No se pudo guardar la reseña por una restricción de la base de datos. Revisa que resenas permita varias reseñas por usuario y tenga cita_id único."
             });
         }
 
