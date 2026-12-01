@@ -194,8 +194,12 @@ export async function obtenerFidelizacion(req, res) {
         res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
         const usuarioId = req.user.id;
 
-        // Si no se puede sincronizar, el bloque exterior devuelve error en vez de un saldo anterior.
-        await asegurarPuntosPorResenas(usuarioId);
+        try {
+            await asegurarPuntosPorResenas(usuarioId);
+        } catch (errorPuntosResenas) {
+            // Un fallo al reparar puntos de reseñas no debe impedir consultar el saldo existente.
+            console.error("No se pudieron sincronizar los puntos de reseñas:", errorPuntosResenas);
+        }
 
         const { saldo, movimientos } = await calcularSaldo(usuarioId);
 
