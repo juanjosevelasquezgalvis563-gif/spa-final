@@ -354,6 +354,7 @@ export async function CitaRealizar(req, res) {
 
 export async function ultimasCitas(req, res) {
     try {
+        res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
         const usuarioId = req.user.id;
         const citas = await Cita.findAll({
             where: {
@@ -369,6 +370,14 @@ export async function ultimasCitas(req, res) {
                     model: Servicio,
                     attributes: ['nombre']
 
+                },
+                {
+                    model: PagoReserva,
+                    as: 'reservasPago',
+                    attributes: ['id', 'empleado_id', 'estado'],
+                    where: { estado: 'aprobado' },
+                    required: false,
+                    include: [{ model: Usuario, as: 'empleado', attributes: ['id', 'nombre'], required: false }]
                 }
             ],
             order: [
@@ -377,7 +386,15 @@ export async function ultimasCitas(req, res) {
             ]
 
         });
-        res.json(citas);
+        res.json(citas.map((cita) => {
+            const datos = cita.toJSON();
+            const empleadoReserva = datos.reservasPago?.find((reserva) => reserva.empleado)?.empleado;
+            return {
+                ...datos,
+                empleado: datos.empleado || empleadoReserva || null,
+                empleado_id: datos.empleado_id ?? empleadoReserva?.id ?? null
+            };
+        }));
     } catch (error) {
         return res.status(401).json({ message: "No se pudo obtener las ultimas citas" });
     }
@@ -386,6 +403,7 @@ export async function ultimasCitas(req, res) {
 
 export async function obtenerCitasParaResena(req, res) {
   try {
+    res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
     const usuarioId = req.user.id;
 
     const citas = await Cita.findAll({
@@ -410,20 +428,15 @@ export async function obtenerCitasParaResena(req, res) {
       ]
     });
 
-    const resenas = await Resena.findAll({
-      where: {
-        usuario_id: usuarioId
-      },
-      attributes: ["cita_id"]
-    });
-
-    const citasCalificadas = resenas.map(
-      (resena) => Number(resena.cita_id)
-    );
-
-    const citasSinResena = citas.filter(
-      (cita) => !citasCalificadas.includes(Number(cita.id))
-    );
+    const citaIds = citas.map((cita) => Number(cita.id));
+    const resenas = citaIds.length
+      ? await Resena.findAll({
+          where: { cita_id: { [Op.in]: citaIds } },
+          attributes: ["cita_id"]
+        })
+      : [];
+    const citasCalificadas = new Set(resenas.map((resena) => Number(resena.cita_id)));
+    const citasSinResena = citas.filter((cita) => !citasCalificadas.has(Number(cita.id)));
 
     return res.status(200).json(citasSinResena);
 
