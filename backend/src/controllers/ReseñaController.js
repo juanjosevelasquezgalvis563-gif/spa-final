@@ -34,31 +34,25 @@ export async function crearResena(req, res) {
             });
         }
 
-        const cita = await Cita.findOne({
-            where: {
-                id: cita_id,
-                usuario_id: usuarioId,
-                estado: "finalizada"
+        const resultado = await db.transaction(async (transaction) => {
+            const cita = await Cita.findOne({
+                where: { id: cita_id, usuario_id: usuarioId, estado: "finalizada" },
+                transaction,
+                lock: transaction.LOCK.UPDATE
+            });
+            if (!cita) {
+                return { error: "La cita no existe, no te pertenece o no está finalizada", status: 400 };
             }
-        });
 
-        if (!cita) {
-            return res.status(400).json({
-                message: "La cita no existe, no te pertenece o no está finalizada"
+            const resenaExistente = await Resena.findOne({
+                where: { cita_id },
+                transaction,
+                lock: transaction.LOCK.UPDATE
             });
-        }
+            if (resenaExistente) {
+                return { error: "Esta cita ya tiene una reseña. Selecciona otra cita finalizada.", status: 409 };
+            }
 
-        const resenaExistente = await Resena.findOne({
-            where: { cita_id }
-        });
-
-        if (resenaExistente) {
-            return res.status(409).json({
-                message: "Ya has calificado esta cita"
-            });
-        }
-
-        const nuevaResena = await db.transaction(async (transaction) => {
             const resena = await Resena.create({
                 usuario_id: usuarioId,
                 cita_id,
@@ -75,19 +69,22 @@ export async function crearResena(req, res) {
                 descripcion: "5 puntos por publicar una reseña válida"
             }, { transaction });
 
-            return resena;
+            return { resena };
         });
+        if (resultado.error) {
+            return res.status(resultado.status).json({ message: resultado.error });
+        }
        return res.status(201).json({
     message: "Reseña registrada correctamente",
     puntos_ganados: 5,
-    resena: nuevaResena
+    resena: resultado.resena
 });
     } catch (error) {
         console.error("Error al registrar reseña:", error);
 
         if (error.name === "SequelizeUniqueConstraintError") {
             return res.status(409).json({
-                message: "Esta cita ya tiene una reseña"
+                message: "Esta cita ya tiene una reseña. Selecciona otra cita finalizada."
             });
         }
 
