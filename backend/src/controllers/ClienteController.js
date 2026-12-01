@@ -62,7 +62,7 @@ export async function empleadosDisponibles(req, res) {
 
 export async function obtenerCliente(req, res) {
     try {
-
+        res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
         const usuarioId = req.user.id;
 
         const clientes = await Cita.findAll({
@@ -77,14 +77,21 @@ export async function obtenerCliente(req, res) {
                     attributes: ["nombre"]
                 },
                 {
+                    model: Usuario,
+                    as: "empleado",
+                    attributes: ["id", "nombre"],
+                    required: false
+                },
+                {
                     model: Servicio,
                     attributes: ["nombre"]
                 },
                 {
                     model: PagoReserva,
                     as: "reservasPago",
-                    attributes: ["monto_reserva", "monto_credito", "monto_pagado", "estado"],
-                    required: false
+                    attributes: ["empleado_id", "monto_reserva", "monto_credito", "monto_pagado", "estado"],
+                    required: false,
+                    include: [{ model: Usuario, as: "empleado", attributes: ["id", "nombre"], required: false }]
                 }
             ],
 
@@ -94,7 +101,18 @@ export async function obtenerCliente(req, res) {
             ]
         });
 
-        return res.json(clientes);
+        return res.json(clientes.map((cita) => {
+            const datos = cita.toJSON();
+            const reservas = datos.reservasPago || [];
+            const reservaConEmpleado = reservas.find((reserva) => reserva.estado === "aprobado" && reserva.empleado)
+                || reservas.find((reserva) => reserva.empleado);
+            const empleado = datos.empleado || reservaConEmpleado?.empleado || null;
+            return {
+                ...datos,
+                empleado,
+                empleado_id: datos.empleado_id ?? reservaConEmpleado?.empleado_id ?? empleado?.id ?? null
+            };
+        }));
 
     } catch (error) {
         return res.status(500).json({
