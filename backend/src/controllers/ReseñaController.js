@@ -1,9 +1,9 @@
 ﻿import Resena from "../models/reseña.js";
 import Cita from "../models/citas.js";
+import MovimientoPuntos from "../models/MovimientoPuntos.js";
 import Usuario from "../models/Usuario.js";
 import Servicio from "../models/servicios.js";
 import db from "../config/db.js";
-import { QueryTypes } from "sequelize";
 
 export async function crearResena(req, res) {
     try {
@@ -68,19 +68,16 @@ export async function crearResena(req, res) {
 
         let puntosGanados = 5;
         try {
-            await db.query(
-                `INSERT INTO movimientos_puntos
-                    (usuario_id, cita_id, tipo, puntos, descripcion, fecha_creacion)
-                 VALUES (:usuarioId, :citaId, 'acumulacion', 5, :descripcion, NOW())`,
-                {
-                    replacements: {
-                        usuarioId,
-                        citaId: resena.cita_id,
-                        descripcion: "5 puntos por publicar una reseña válida"
-                    },
-                    type: QueryTypes.INSERT
-                }
-            );
+            await MovimientoPuntos.create({
+                usuario_id: usuarioId,
+                cita_id: resena.cita_id,
+                tipo: "acumulacion",
+                puntos: 5,
+                descripcion: "5 puntos por publicar una reseña válida",
+                fecha_creacion: new Date()
+            }, {
+                fields: ["usuario_id", "cita_id", "tipo", "puntos", "descripcion", "fecha_creacion"]
+            });
         } catch (errorPuntos) {
             puntosGanados = 0;
             console.error("La reseña se publicó, pero no se pudieron acreditar los puntos:", errorPuntos);
@@ -95,13 +92,6 @@ export async function crearResena(req, res) {
         });
     } catch (error) {
         console.error("Error al registrar reseña:", error);
-
-        const errorSql = String(error.original?.sqlMessage || error.message || "");
-        if (/unknown column.*(?:cita_id|resena_id)|(?:cita_id|resena_id).*doesn't exist/i.test(errorSql)) {
-            return res.status(503).json({
-                message: "Falta actualizar movimientos_puntos en la base de datos. Ejecuta la migración 20261130_movimientos_puntos_resenas.sql y vuelve a intentar."
-            });
-        }
 
         if (error.name === "SequelizeUniqueConstraintError") {
             const citaIdError = Number(req.body?.cita_id);
