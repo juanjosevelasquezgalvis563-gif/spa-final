@@ -82,7 +82,15 @@ export async function crearResena(req, res) {
     } catch (error) {
         console.error("Error al registrar reseña:", error);
 
+        const errorSql = String(error.original?.sqlMessage || error.message || "");
+        if (/unknown column.*(?:cita_id|resena_id)|(?:cita_id|resena_id).*doesn't exist/i.test(errorSql)) {
+            return res.status(503).json({
+                message: "Falta actualizar movimientos_puntos en la base de datos. Ejecuta la migración 20261130_movimientos_puntos_resenas.sql y vuelve a intentar."
+            });
+        }
+
         if (error.name === "SequelizeUniqueConstraintError") {
+            const citaIdError = Number(req.body?.cita_id);
             const camposUnicos = Object.keys(error.fields || {});
             const indice = String(
                 error.original?.constraint
@@ -95,6 +103,17 @@ export async function crearResena(req, res) {
                 || indice.includes("cita");
 
             if (duplicadoDeCita) {
+                const resenaDeLaCita = await Resena.findOne({ where: { cita_id: citaIdError } });
+                if (!resenaDeLaCita) {
+                    console.error("La base reportó cita_id duplicado pero no existe una reseña para esa cita.", {
+                        cita_id: citaIdError,
+                        camposUnicos,
+                        indice
+                    });
+                    return res.status(503).json({
+                        message: "La base de datos tiene un índice de reseñas desactualizado. Ejecuta la migración 20261130_resenas_unicas_por_cita.sql."
+                    });
+                }
                 return res.status(409).json({
                     message: "Esta cita ya tiene una reseña. Selecciona otra cita finalizada."
                 });
