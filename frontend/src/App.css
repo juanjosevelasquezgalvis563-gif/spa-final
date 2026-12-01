@@ -16193,6 +16193,56 @@ PROFESIONALES
     list-style: none;
 }
 
+.panel-cliente .pc-reviews-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 14px;
+    padding: 10px 18px;
+    border: 1px solid #b9a36d;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #18181b, #343438);
+    color: #faf9f6;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .13);
+    transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+}
+
+.panel-cliente .pc-reviews-toggle::after {
+    content: "↓";
+    color: #dfcc98;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.panel-cliente .pc-reviews-toggle[aria-expanded="true"]::after {
+    content: "↑";
+}
+
+.panel-cliente .pc-reviews-toggle:hover {
+    transform: translateY(-1px);
+    background: linear-gradient(135deg, #343438, #111113);
+    box-shadow: 0 11px 24px rgba(0, 0, 0, .19);
+}
+
+.panel-cliente .pc-reviews-toggle:focus-visible {
+    outline: 3px solid rgba(185, 163, 109, .55);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel-cliente .pc-reviews-toggle {
+        transition: none;
+    }
+}
+
 .panel-cliente .pc-review {
     padding: 15px 16px;
     border: 1px solid #d4d4d8;
