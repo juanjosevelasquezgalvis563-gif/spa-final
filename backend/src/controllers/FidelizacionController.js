@@ -11,6 +11,7 @@ import { Op } from "sequelize";
 const DESCRIPCION_PUNTOS_RESENA = "5 puntos por publicar una reseña válida";
 
 
+
 export const NIVELES_DESCUENTO = {
     5: {
         puntos: 300,
