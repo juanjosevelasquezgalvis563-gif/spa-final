@@ -352,7 +352,9 @@ async function prepararCitasParaResena() {
       const data = await response.json();
 
       if (response.ok) {
-        SetMessage(`${data.message}. Ganaste ${data.puntos_ganados ?? 5} puntos.`);
+        SetMessage(Number(data.puntos_ganados) > 0
+          ? `${data.message}. Ganaste ${data.puntos_ganados} puntos.`
+          : data.message || "Reseña registrada correctamente.");
 
         const citaResenadaId = Number(citaSeleccionada);
         setCitasParaResena((citas) => citas.filter((cita) => Number(cita.id) !== citaResenadaId));
