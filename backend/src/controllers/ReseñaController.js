@@ -1,9 +1,9 @@
 ﻿import Resena from "../models/reseña.js";
 import Cita from "../models/citas.js";
-import MovimientoPuntos from "../models/MovimientoPuntos.js";
 import Usuario from "../models/Usuario.js";
 import Servicio from "../models/servicios.js";
 import db from "../config/db.js";
+import { asegurarPuntosPorResenas } from "./FidelizacionController.js";
 
 export async function crearResena(req, res) {
     try {
@@ -66,20 +66,11 @@ export async function crearResena(req, res) {
             return res.status(resena.status).json({ message: resena.error });
         }
 
-        let puntosGanados = 5;
+        let puntosGanados = 0;
         try {
-            await MovimientoPuntos.create({
-                usuario_id: usuarioId,
-                cita_id: resena.cita_id,
-                tipo: "acumulacion",
-                puntos: 5,
-                descripcion: "5 puntos por publicar una reseña válida",
-                fecha_creacion: new Date()
-            }, {
-                fields: ["usuario_id", "cita_id", "tipo", "puntos", "descripcion", "fecha_creacion"]
-            });
+            const citasConPuntos = await asegurarPuntosPorResenas(usuarioId);
+            if (citasConPuntos.includes(Number(resena.cita_id))) puntosGanados = 5;
         } catch (errorPuntos) {
-            puntosGanados = 0;
             console.error("La reseña se publicó, pero no se pudieron acreditar los puntos:", errorPuntos);
         }
 
@@ -138,35 +129,12 @@ export async function crearResena(req, res) {
     }
 }
 
-export async function obtenerResenasPublicas(req, res) {
-    try {
-        const resenas = await Resena.findAll({
-            where: { estado: "visible" },
-            attributes: ["id", "cita_id", "calificacion", "comentario", "fecha_creacion"],
-            include: [{
-                model: Cita,
-                as: "cita",
-                attributes: ["id", "servicio_id", "empleado_id"],
-                include: [
-                    { model: Usuario, as: "empleado", attributes: ["nombre"] },
-                    { model: Servicio, attributes: ["nombre"] }
-                ]
-            }],
-            order: [["fecha_creacion", "DESC"]]
-        });
-        return res.status(200).json({ total: resenas.length, resenas });
-    } catch (error) {
-        console.error("Error al obtener las reseñas públicas:", error);
-        return res.status(500).json({ message: "No se pudieron cargar las reseñas." });
-    }
-}
-
 export async function obtenerResenas(req, res) {
     try {
+        res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
         const resenas = await Resena.findAll({
             where: {
-                usuario_id: req.user.id,
-                estado: "visible"
+                usuario_id: req.user.id
             },
             include: [
                 {
