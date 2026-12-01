@@ -31,15 +31,39 @@ export async function resenasEmpleado(req, res) {
             return res.status(403).json({ message: 'No se pudo identificar al empleado de estas reseñas.' });
         }
         
-        const citas = await Cita.findAll({
+        const citasDirectas = await Cita.findAll({
             attributes: ['id', 'fecha', 'servicio_id', 'empleado_id'],
             where: { empleado_id: empleadoId }
         });
-        const citaIds = citas.map((cita) => Number(cita.id));
-        const resenasEmpleado = citaIds.length
+        const reservasEmpleado = await PagoReserva.findAll({
+            where: {
+                empleado_id: empleadoId,
+                cita_id: { [Op.ne]: null },
+                estado: { [Op.in]: ['aprobado', 'aprobado_abono'] }
+            },
+            attributes: ['cita_id'],
+            raw: true
+        });
+        const citaIds = [...new Set([
+            ...citasDirectas.map((cita) => Number(cita.id)),
+            ...reservasEmpleado.map((reserva) => Number(reserva.cita_id))
+        ].filter((id) => Number.isInteger(id) && id > 0))];
+        const citasCandidatas = citaIds.length
+            ? await Cita.findAll({
+                attributes: ['id', 'fecha', 'servicio_id', 'empleado_id'],
+                where: { id: { [Op.in]: citaIds } }
+            })
+            : [];
+        const citasDeReservaIds = new Set(reservasEmpleado.map((reserva) => Number(reserva.cita_id)));
+        const citas = citasCandidatas.filter((cita) =>
+            Number(cita.empleado_id) === empleadoId
+            || (!cita.empleado_id && citasDeReservaIds.has(Number(cita.id)))
+        );
+        const citaIdsEmpleado = citas.map((cita) => Number(cita.id));
+        const resenasEmpleado = citaIdsEmpleado.length
             ? await Resena.findAll({
                 attributes: ['id', 'cita_id', 'calificacion', 'comentario', 'fecha_creacion'],
-                where: { estado: 'visible', cita_id: { [Op.in]: citaIds } },
+                where: { estado: 'visible', cita_id: { [Op.in]: citaIdsEmpleado } },
                 order: [['fecha_creacion', 'DESC']]
             })
             : [];
@@ -52,7 +76,7 @@ export async function resenasEmpleado(req, res) {
             ? await Servicio.findAll({ where: { id: servicioIds }, attributes: ['id', 'nombre'] })
             : [];
         const nombresServicio = new Map(servicios.map((servicio) => [Number(servicio.id), servicio.nombre]));
-        const resenas = resenasEmpleado.map((resena) => {
+        const resenas = resenasEmpleado.filter((resena) => citasPorId.has(Number(resena.cita_id))).map((resena) => {
             const cita = citasPorId.get(Number(resena.cita_id));
             return {
                 id: resena.id,
@@ -63,7 +87,7 @@ export async function resenasEmpleado(req, res) {
                     id: cita.id,
                     fecha: cita.fecha,
                     servicio_id: cita.servicio_id,
-                    empleado_id: Number(cita.empleado_id),
+                    empleado_id: Number(cita.empleado_id) || empleadoId,
                     Servicio: { nombre: nombresServicio.get(Number(cita.servicio_id)) || 'Servicio' }
                 }
             };
