@@ -5,6 +5,10 @@ import Usuario from "../models/Usuario.js";
 import Cita from "../models/citas.js";
 import Servicio from "../models/servicios.js";
 import Pago from "../models/pagos.js";
+import Resena from "../models/reseña.js";
+import { Op } from "sequelize";
+
+const DESCRIPCION_PUNTOS_RESENA = "5 puntos por publicar una reseña válida";
 
 
 export const NIVELES_DESCUENTO = {
@@ -25,6 +29,99 @@ export const NIVELES_DESCUENTO = {
         descuentoMaximo: 18000
     }
 };
+
+export async function asegurarPuntosPorResenas(usuarioId) {
+    return db.transaction(async (transaction) => {
+        const usuario = await Usuario.findByPk(usuarioId, {
+            transaction,
+            lock: transaction.LOCK.UPDATE
+        });
+        if (!usuario) return [];
+
+        const resenas = await Resena.findAll({
+            where: { usuario_id: usuarioId },
+            attributes: ["id", "cita_id"],
+            transaction
+        });
+        const citaIdsCandidatas = [...new Set(resenas.map((resena) => Number(resena.cita_id)).filter((id) => id > 0))];
+        if (!citaIdsCandidatas.length) return [];
+        const citasFinalizadas = await Cita.findAll({
+            where: {
+                id: { [Op.in]: citaIdsCandidatas },
+                usuario_id: usuarioId,
+                estado: "finalizada"
+            },
+            attributes: ["id"],
+            transaction
+        });
+        const citaIds = citasFinalizadas.map((cita) => Number(cita.id));
+        if (!citaIds.length) return [];
+        const citasElegibles = new Set(citaIds);
+
+        const movimientos = await MovimientoPuntos.findAll({
+            where: {
+                usuario_id: usuarioId,
+                [Op.or]: [
+                    { cita_id: { [Op.in]: citaIds } },
+                    { cita_id: null }
+                ],
+                tipo: "acumulacion",
+                descripcion: DESCRIPCION_PUNTOS_RESENA
+            },
+            attributes: ["id", "cita_id", "puntos"],
+            transaction,
+            lock: transaction.LOCK.UPDATE
+        });
+        const movimientosPorCita = new Map();
+        for (const movimiento of movimientos) {
+            const citaId = Number(movimiento.cita_id);
+            if (citaId > 0 && !movimientosPorCita.has(citaId)) {
+                movimientosPorCita.set(citaId, movimiento);
+            }
+        }
+        const citasConPuntos = new Set(movimientosPorCita.keys());
+        const movimientosSinCita = movimientos.filter((movimiento) =>
+            !movimiento.cita_id && Number(movimiento.puntos) === 5
+        );
+        for (const resena of resenas) {
+            const citaId = Number(resena.cita_id);
+            if (!citaId || !citasElegibles.has(citaId)) continue;
+            const movimientoExistente = movimientosPorCita.get(citaId);
+            if (movimientoExistente) {
+                if (Number(movimientoExistente.puntos) !== 5) {
+                    await movimientoExistente.update({ puntos: 5 }, {
+                        transaction,
+                        fields: ["puntos"]
+                    });
+                }
+                continue;
+            }
+            const movimientoAnterior = movimientosSinCita.shift();
+            if (movimientoAnterior) {
+                await movimientoAnterior.update({ cita_id: citaId }, {
+                    transaction,
+                    fields: ["cita_id"]
+                });
+            } else {
+                await MovimientoPuntos.create({
+                    usuario_id: usuarioId,
+                    cita_id: citaId,
+                    tipo: "acumulacion",
+                    puntos: 5,
+                    descripcion: DESCRIPCION_PUNTOS_RESENA,
+                    fecha_creacion: new Date()
+                }, {
+                    transaction,
+                    fields: ["usuario_id", "cita_id", "tipo", "puntos", "descripcion", "fecha_creacion"]
+                });
+            }
+            citasConPuntos.add(citaId);
+            movimientosPorCita.set(citaId, movimientoAnterior || { cita_id: citaId, puntos: 5 });
+        }
+
+        return [...citasConPuntos];
+    });
+}
 
 
 export async function calcularSaldo(usuarioId, transaction = null) {
@@ -56,6 +153,12 @@ export async function calcularSaldo(usuarioId, transaction = null) {
 export async function obtenerFidelizacion(req, res) {
     try {
         const usuarioId = req.user.id;
+
+        try {
+            await asegurarPuntosPorResenas(usuarioId);
+        } catch (errorPuntosResenas) {
+            console.error("No se pudieron sincronizar los puntos de reseñas:", errorPuntosResenas);
+        }
 
         const { saldo, movimientos } = await calcularSaldo(usuarioId);
 
