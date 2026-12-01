@@ -18,12 +18,6 @@ const MovimientoPuntos = db.define("MovimientoPuntos", {
     allowNull: true
 },
 
-    resena_id: {
-        type: DataTypes.INTEGER,
-        allowNull: true,
-        unique: true
-    },
-
     tipo: {
         type: DataTypes.ENUM("acumulacion", "canje", "ajuste"),
         allowNull: false
