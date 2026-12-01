@@ -256,7 +256,7 @@ export function Cliente() {
     try {
       const response = await fetch(
         `${API_ROOT}/inser/cliente/fidelizacion`,
-        { credentials: "include" }
+        { credentials: "include", cache: "no-store" }
       );
 
       const data = await response.json();
