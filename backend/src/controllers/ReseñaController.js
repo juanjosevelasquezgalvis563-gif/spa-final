@@ -1,9 +1,9 @@
 ﻿import Resena from "../models/reseña.js";
 import Cita from "../models/citas.js";
-import MovimientoPuntos from "../models/MovimientoPuntos.js";
 import Usuario from "../models/Usuario.js";
 import Servicio from "../models/servicios.js";
 import db from "../config/db.js";
+import { QueryTypes } from "sequelize";
 
 export async function crearResena(req, res) {
     try {
@@ -34,7 +34,7 @@ export async function crearResena(req, res) {
             });
         }
 
-        const resultado = await db.transaction(async (transaction) => {
+        const resena = await db.transaction(async (transaction) => {
             const cita = await Cita.findOne({
                 where: { id: cita_id, usuario_id: usuarioId, estado: "finalizada" },
                 transaction,
@@ -60,25 +60,39 @@ export async function crearResena(req, res) {
                 comentario: comentario?.trim() || null
             }, { transaction });
 
-            await MovimientoPuntos.create({
-                usuario_id: usuarioId,
-                cita_id: cita.id,
-                resena_id: resena.id,
-                tipo: "acumulacion",
-                puntos: 5,
-                descripcion: "5 puntos por publicar una reseña válida"
-            }, { transaction });
-
-            return { resena };
+            return resena;
         });
-        if (resultado.error) {
-            return res.status(resultado.status).json({ message: resultado.error });
+        if (resena?.error) {
+            return res.status(resena.status).json({ message: resena.error });
         }
-       return res.status(201).json({
-    message: "Reseña registrada correctamente",
-    puntos_ganados: 5,
-    resena: resultado.resena
-});
+
+        let puntosGanados = 5;
+        try {
+            await db.query(
+                `INSERT INTO movimientos_puntos
+                    (usuario_id, cita_id, tipo, puntos, descripcion, fecha_creacion)
+                 VALUES (:usuarioId, :citaId, 'acumulacion', 5, :descripcion, NOW())`,
+                {
+                    replacements: {
+                        usuarioId,
+                        citaId: resena.cita_id,
+                        descripcion: "5 puntos por publicar una reseña válida"
+                    },
+                    type: QueryTypes.INSERT
+                }
+            );
+        } catch (errorPuntos) {
+            puntosGanados = 0;
+            console.error("La reseña se publicó, pero no se pudieron acreditar los puntos:", errorPuntos);
+        }
+
+        return res.status(201).json({
+            message: puntosGanados > 0
+                ? "Reseña registrada correctamente"
+                : "Reseña publicada correctamente. No fue posible acreditar los puntos en este momento.",
+            puntos_ganados: puntosGanados,
+            resena
+        });
     } catch (error) {
         console.error("Error al registrar reseña:", error);
 
